@@ -190,5 +190,17 @@
     "file": "src/app.js",
     "from": "    if (this.stops.length > 0 || this.stopWorker || this.guardOf(target)) return;\n    const request = currentRequest(hb.amps, order);\n    try {\n      const echo = await session.request(request, {\n        timeoutMs: TIMINGS.requestTimeout,\n        beforeSend: () => {\n          if (\n            this.heartbeat !== hb ||\n            !this.config.allowCommands ||\n            this.stops.length > 0 ||\n            this.stopWorker ||\n            this.guardOf(target)\n",
     "to": "    if (this.stops.length > 0 || this.stopWorker) return;\n    const request = currentRequest(hb.amps, order);\n    try {\n      const echo = await session.request(request, {\n        timeoutMs: TIMINGS.requestTimeout,\n        beforeSend: () => {\n          if (\n            this.heartbeat !== hb ||\n            !this.config.allowCommands ||\n            this.stops.length > 0 ||\n            this.stopWorker\n"
+  },
+  {
+    "name": "the last timeout kept when the block is read without a valid one",
+    "file": "src/app.js",
+    "from": "      // The control block was read without a valid timeout: unknown (10 s).\n      this.fallbackTimeout = undefined;",
+    "to": "      // mutant\n"
+  },
+  {
+    "name": "the status says the rewriting goes on while suspended",
+    "file": "src/app.js",
+    "from": "if (this.heartbeat?.suspended) {",
+    "to": "if (false) {"
   }
 ]

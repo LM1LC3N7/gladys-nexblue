@@ -1055,7 +1055,7 @@ export class NexBlueApp {
     }
     // The stop sees IF_START, whatever the identity (it was sent to this address).
     this.observe(values, startedAt);
-    this.updateHeartbeat(values);
+    this.updateHeartbeat(values, true);
     if (values.serial) {
       this.identified(target, values.serial, values.model);
     }
@@ -1105,8 +1105,17 @@ export class NexBlueApp {
    * alive: a third of the Fallback Timeout read (the last one known), never
    * under 10 s; 10 s while it was never read.
    */
-  updateHeartbeat(values) {
+  updateHeartbeat(values, fullRead = false) {
     if (values.fallbackTimeout !== undefined) this.fallbackTimeout = values.fallbackTimeout;
+    else if (
+      fullRead &&
+      (values.currentLimit !== undefined ||
+        values.fallbackLimit !== undefined ||
+        values.ifStart !== undefined)
+    ) {
+      // The control block was read without a valid timeout: unknown (10 s).
+      this.fallbackTimeout = undefined;
+    }
     const before = this.keepAlive;
     if (!this.heartbeat) {
       this.keepAlive = undefined;
@@ -1144,17 +1153,21 @@ export class NexBlueApp {
     }
     if (values.serial !== hb.serial) {
       hb.error = 'identity';
+      hb.suspended = true;
       return;
     }
     const order = this.writeOrder(session);
     if (!order) {
       hb.error = 'order not confirmed';
+      hb.suspended = true;
       return;
     }
     if (values.maxCurrent === undefined) {
       hb.error = 'maximum not read';
+      hb.suspended = true;
       return;
     }
+    hb.suspended = false;
     const ceiling = this.writeCeiling(values);
     if (ceiling === undefined || hb.amps > ceiling) {
       this.endHeartbeat('above the maximum of the charger');
@@ -1296,7 +1309,9 @@ export class NexBlueApp {
     if (this.heartbeatEnded && u.values[R.FALLBACK] !== 1) {
       text = join(text, T.heartbeatEnded);
     }
-    if (this.heartbeat) {
+    if (this.heartbeat?.suspended) {
+      text = join(text, T.heartbeatSuspended(this.heartbeat.error));
+    } else if (this.heartbeat) {
       text = join(
         text,
         T.heartbeat(

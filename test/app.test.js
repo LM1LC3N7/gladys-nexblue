@@ -551,7 +551,7 @@ test('the rewriting never goes above the Max Charging Current read in its own se
 });
 
 test('the rewriting: another charger at the address never receives the current', async () => {
-  const { app, press, stop, dev, advance } = await setup({
+  const { app, press, stop, dev, advance, gladys } = await setup({
     config: { ...ALLOW, poll_interval: 600 },
   });
   try {
@@ -564,6 +564,9 @@ test('the rewriting: another charger at the address never receives the current',
     await advance(60 * SECOND, 100);
     assert.equal(dev.limitWrites().length, writes, 'never written to another serial');
     assert.equal(app.heartbeat?.error, 'identity');
+    const status = gladys.fake.connectionStatus.message.fr;
+    assert.match(status, /Réécriture .* suspendue/);
+    assert.doesNotMatch(status, /réécrit la limite de courant/);
   } finally {
     stop();
   }
@@ -590,6 +593,28 @@ test('the fallback timeout unknown or out of 30 s-30 min: written again every 10
     } finally {
       stop();
     }
+  }
+});
+
+test('a timeout read valid, then out of 30 s-30 min: back to 10 s, not the last one known', async () => {
+  const clock = testClock({ start: NOW });
+  const dev = fakeNexBlue({ timers: clock.timers, now: clock.monotonic });
+  dev.setHolding(1004, 300, 'u32');
+  const { app, press, stop, advance } = await setup({
+    clock,
+    dev,
+    config: { ...ALLOW, poll_interval: 600 },
+  });
+  try {
+    ok(await press(R.SET_CURRENT, '10'));
+    assert.equal(app.fallbackTimeout, 300);
+    assert.equal(app.keepAlive, 100 * SECOND);
+    dev.setHolding(1004, 86_400, 'u32');
+    await advance(110 * SECOND, 100);
+    assert.equal(app.fallbackTimeout, undefined, 'the last value is not kept');
+    assert.equal(app.keepAlive, 10 * SECOND);
+  } finally {
+    stop();
   }
 });
 

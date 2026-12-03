@@ -127,6 +127,11 @@ export const T = {
       `Gladys writes the current limit ${amps} A again every ${seconds} s; if it stops, the charger applies its fallback limit${fallback === undefined ? '' : ` (${fallback} A)`}${timeout === undefined ? '' : ` after ${timeout} s`}.`,
       `Gladys réécrit la limite de courant ${amps} A toutes les ${seconds} s ; si elle s’arrête, la borne applique sa limite de repli${fallback === undefined ? '' : ` (${fallback} A)`}${timeout === undefined ? '' : ` après ${timeout} s`}.`,
     ),
+  heartbeatSuspended: (reason) =>
+    both(
+      `Rewriting of the current limit suspended (${reason}): the charger applies its fallback limit at the end of its fallback timeout.`,
+      `Réécriture de la limite de courant suspendue (${reason}) : la borne applique sa limite de repli à la fin de son délai de repli.`,
+    ),
   fallbackActive: both(
     'The charger applies its fallback limit (no current limit written over Modbus within its timeout).',
     'La borne applique sa limite de repli (aucune limite de courant écrite en Modbus dans son délai).',
