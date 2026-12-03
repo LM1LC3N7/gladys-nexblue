@@ -105,11 +105,62 @@ test('a charger clock not set: no number read, the current refused, the stop wor
   const clock2 = testClock({ start: NOW });
   const dev2 = fakeNexBlue({ timers: clock2.timers, now: clock2.monotonic, order: 'DCBA' });
   dev2.setInput(38, 0, 'u32');
-  const again = await setup({ clock: clock2, dev: dev2, store: memoryStore({ order: 'DCBA' }) });
+  const again = await setup({
+    clock: clock2,
+    dev: dev2,
+    config: ALLOW,
+    store: memoryStore({ order: 'DCBA', orderSerial: SERIAL }),
+  });
   try {
-    assert.equal(again.state(R.POWER).state, 11040);
+    assert.equal(again.state(R.POWER).state, 11040, 'read in the order kept for this serial');
+    assert.match(
+      again.gladys.fake.connectionStatus.message.fr,
+      /date de la borne n’est pas réglée/,
+    );
+    // Never written in an order its own session did not confirm by the Date.
+    refused(await again.press(R.SET_CURRENT, '10'), /pas été confirmé par la date/);
+    assert.equal(dev2.limitWrites().length, 0);
   } finally {
     again.stop();
+  }
+});
+
+test('a charger replaced by one in DCBA, its clock not set: no number read, nothing written', async () => {
+  const clock = testClock({ start: NOW });
+  const dev = fakeNexBlue({ timers: clock.timers, now: clock.monotonic, order: 'DCBA' });
+  dev.setInput(38, 0, 'u32');
+  // /data: the order of the charger of before (another serial) at the same address.
+  const store = memoryStore({ order: 'CDAB', orderSerial: 'NB0000OLD000' });
+  const { gladys, app, press, state, stop } = await setup({ clock, dev, store, config: ALLOW });
+  try {
+    assert.equal(app.order, undefined, 'the order of another serial is never taken');
+    assert.equal(state(R.POWER), undefined, 'never 0 W from a wrong order');
+    assert.match(gladys.fake.connectionStatus.message.fr, /ordre des valeurs 32 bits/);
+    refused(await press(R.SET_CURRENT, '10'), /ordre des valeurs 32 bits/);
+    assert.equal(dev.limitWrites().length, 0);
+    ok(await press(R.STOP, 1));
+    assert.equal(dev.ifStart, 0);
+  } finally {
+    stop();
+  }
+});
+
+test('the rewriting: nothing written once the Date no longer confirms the order', async () => {
+  const { app, press, stop, dev, advance } = await setup({
+    config: { ...ALLOW, poll_interval: 600 },
+  });
+  try {
+    dev.setHolding(1004, 30, 'u32');
+    ok(await press(R.SET_CURRENT, '10'));
+    await advance(30 * SECOND, 100);
+    dev.setInput(38, 0, 'u32');
+    await advance(20 * SECOND, 100);
+    const writes = dev.limitWrites().length;
+    await advance(60 * SECOND, 100);
+    assert.equal(dev.limitWrites().length, writes, 'no write in an order not confirmed');
+    assert.equal(app.heartbeat?.error, 'order not confirmed');
+  } finally {
+    stop();
   }
 });
 
@@ -447,6 +498,166 @@ test('the charging current: bounded on arrival, by the ceiling and the maximum r
     dev.setInput(136, 32);
     ok(await press(R.SET_CURRENT, '32'));
     assert.equal(dev.float(1000), 32);
+  } finally {
+    stop();
+  }
+});
+
+test('the Max Charging Current (136): read at 0, under 6 A or unreadable, nothing is written', async () => {
+  const { press, stop, dev } = await setup({ config: { ...ALLOW, max_current: 32 } });
+  try {
+    for (const value of [0, 3]) {
+      dev.setInput(136, value);
+      refused(await press(R.SET_CURRENT, '10'), /maximal de la borne .* inconnu ou sous 6 A/);
+    }
+    dev.setInput(136, Number.NaN);
+    refused(await press(R.SET_CURRENT, '10'), /maximal de la borne .* inconnu ou sous 6 A/);
+    assert.equal(dev.limitWrites().length, 0, 'never 32 A by default');
+  } finally {
+    stop();
+  }
+});
+
+test('the rewriting never goes above the Max Charging Current read in its own session', async () => {
+  const { gladys, app, press, stop, dev, advance } = await setup({
+    config: { ...ALLOW, poll_interval: 600 },
+  });
+  try {
+    dev.setHolding(1004, 120, 'u32');
+    ok(await press(R.SET_CURRENT, '16'));
+    await advance(15 * SECOND, 100);
+    // 136 unreadable this time: nothing written, the rewriting kept.
+    dev.setInput(136, Number.NaN);
+    const before = dev.limitWrites().length;
+    await advance(45 * SECOND, 100);
+    assert.equal(dev.limitWrites().length, before, 'no write without the maximum');
+    assert.ok(app.heartbeat, 'kept while 136 is not read');
+    // Lowered to 10 A in the NexBlue app: never written above it, the rewriting ends.
+    dev.setInput(136, 10);
+    await advance(45 * SECOND, 100);
+    assert.equal(app.heartbeat, undefined);
+    assert.equal(dev.limitWrites().length, before);
+    assert.match(gladys.fake.connectionStatus.message.fr, /ne réécrit plus .* limite de repli/);
+    // Read at 0: the same.
+    dev.setInput(136, 32);
+    ok(await press(R.SET_CURRENT, '12'));
+    dev.setInput(136, 0);
+    await advance(45 * SECOND, 100);
+    assert.equal(app.heartbeat, undefined);
+    assert.ok(dev.limitWrites().every((w) => w.value <= 16));
+  } finally {
+    stop();
+  }
+});
+
+test('the rewriting: another charger at the address never receives the current', async () => {
+  const { app, press, stop, dev, advance } = await setup({
+    config: { ...ALLOW, poll_interval: 600 },
+  });
+  try {
+    dev.setHolding(1004, 30, 'u32');
+    ok(await press(R.SET_CURRENT, '10'));
+    await advance(15 * SECOND, 100);
+    dev.setText(16, 'NB9999ZZ0000', 12);
+    await advance(5 * SECOND, 100);
+    const writes = dev.limitWrites().length;
+    await advance(60 * SECOND, 100);
+    assert.equal(dev.limitWrites().length, writes, 'never written to another serial');
+    assert.equal(app.heartbeat?.error, 'identity');
+  } finally {
+    stop();
+  }
+});
+
+test('the fallback timeout unknown or out of 30 s-30 min: written again every 10 s', async () => {
+  for (const timeout of [0, 86_400]) {
+    const clock = testClock({ start: NOW });
+    const dev = fakeNexBlue({ timers: clock.timers, now: clock.monotonic });
+    dev.setHolding(1004, timeout, 'u32');
+    const { app, press, stop, advance } = await setup({
+      clock,
+      dev,
+      config: { ...ALLOW, poll_interval: 600 },
+    });
+    try {
+      ok(await press(R.SET_CURRENT, '10'));
+      assert.equal(app.fallbackTimeout, undefined, `${timeout} s is not a timeout of the page`);
+      await advance(10 * SECOND, 100);
+      const writes = dev.limitWrites().length;
+      await advance(60 * SECOND, 100);
+      const n = dev.limitWrites().length - writes;
+      assert.ok(n >= 5 && n <= 7, `${n} writes in 60 s at ${timeout}`);
+    } finally {
+      stop();
+    }
+  }
+});
+
+test('the rewriting: one write every third of the timeout, counted from the start of each read', async () => {
+  const { app, press, stop, dev, clock, advance } = await setup({
+    config: { ...ALLOW, poll_interval: 600 },
+  });
+  try {
+    dev.setHolding(1004, 30, 'u32');
+    ok(await press(R.SET_CURRENT, '10'));
+    // A slow charger: 600 ms per answer, a poll session of ~4 s.
+    dev.delay = 600;
+    const times = [];
+    const handle = dev.handle;
+    dev.handle = (socket, frame) => {
+      if (frame[7] === 16) times.push(clock.monotonic());
+      return handle(socket, frame);
+    };
+    await advance(2 * MINUTE, 100);
+    assert.ok(app.keepAlive === 10 * SECOND && times.length >= 8, `${times.length} writes`);
+    const gaps = times.slice(2).map((at, i) => at - times[i + 1]);
+    for (const gap of gaps) assert.ok(gap <= 10_500, `${Math.round(gap)} ms between two writes`);
+  } finally {
+    stop();
+  }
+});
+
+test('the rewriting waits while a stop is held for the charger', async () => {
+  const { app, press, stop, dev, advance } = await setup({
+    config: { ...ALLOW, poll_interval: 600 },
+  });
+  try {
+    dev.setHolding(1004, 30, 'u32');
+    ok(await press(R.SET_CURRENT, '10'));
+    await advance(15 * SECOND, 100);
+    // Refused by the charger (OCPP): the stop is held and written again.
+    dev.ocpp = true;
+    refused(await press(R.STOP, 1));
+    assert.ok(app.stopGuard, 'held');
+    const writes = dev.limitWrites().length;
+    await advance(60 * SECOND, 100);
+    assert.equal(dev.limitWrites().length, writes, 'no current written during a held stop');
+    assert.ok(app.heartbeat, 'resumed once the stop is seen applied');
+    dev.ocpp = false;
+    await until(() => !app.stopGuard, advance, SECOND, 60);
+    await advance(30 * SECOND, 100);
+    assert.ok(dev.limitWrites().length > writes);
+    assert.equal(dev.ifStart, 0, 'the rewriting never starts the charge');
+  } finally {
+    stop();
+  }
+});
+
+test('a stop to a charger busy with another client: tried again every 250 ms, within 3 s', async () => {
+  const { app, fire, stop, dev, advance } = await setup({ config: CFG });
+  try {
+    app.clearTimer();
+    dev.down = true;
+    const ack = fire(R.STOP, 1);
+    await advance(900, 10);
+    assert.equal(dev.ifStart, 1);
+    const tries = dev.refused;
+    assert.ok(tries >= 3, `${tries} tries in 900 ms`);
+    dev.down = false;
+    await advance(600, 10);
+    assert.equal(dev.ifStart, 0, 'written as soon as the charger accepts the connection');
+    await advance(5 * SECOND, 50);
+    ok(await ack);
   } finally {
     stop();
   }

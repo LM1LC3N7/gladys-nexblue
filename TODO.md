@@ -41,8 +41,11 @@ to date at the end of every milestone.
 - **Word order**: the page says single registers are big-endian and the
   multi-register values "full little-endian (DCBA)", which contradicts itself.
   The order is detected from the Date register (YYYYMMDD 2020-2099: one order
-  only gives a date), kept in /data (`order`); without it no FLOAT32, UINT32
-  nor UINT64 is read or written, the status says so; the stop (UINT16) and the
+  only gives a date), kept in /data (`order`) with the serial it was found on
+  (`orderSerial`; another serial never uses it). The kept order only shows
+  values; a current is written only in the order the Date gave in the same
+  session (review r1, I1). Without an order no FLOAT32, UINT32 nor UINT64 is
+  read or written, the status says so; the stop (UINT16) and the
   state work. Strings are decoded first byte first whatever the order (the
   serial number is the external id: never dependent on a detection).
 - **Writes**: IF_START (1006) with function 6, 0 or 1 only; the Current Limit
@@ -61,15 +64,21 @@ to date at the end of every milestone.
   told.
 - **Current Limit kept alive** (brief: "to test and to say"): once set from
   Gladys, written again in every poll session, the interval at most a third of
-  the Fallback Timeout read (1004; 10 s at least, 10 s while unknown), a failed
-  read tried again within 5 s. It ends on the option off, a ceiling below it,
+  the Fallback Timeout read (1004; 10 s at least, 10 s while unknown or outside
+  30 s-30 min), counted from the START of each read (review r1, I2), a failed
+  read tried again within 5 s, skipped while a stop is held for the charger.
+  It ends on the option off, a ceiling below it, a Max Charging Current (136)
+  read in its session below it or under 6 A,
   a new address or unit id, another limit read while the fallback bit (402
   bit 6) is clear, a refusal by the charger, and a restart (NOT kept in /data:
   writing a current without a click after a restart was judged worse than the
   documented fallback; docs and status say so). Tested: no fallback over 5
   minutes at a 30 s timeout; the fallback comes once the option is off.
 - **Ceiling**: the configured maximum (6-32 A, 16 by default), 32 A, and the
-  Max Charging Current read (136) when >= 6 A.
+  Max Charging Current (136) read in the same session as the write; 136
+  unknown or under 6 A: nothing written, never 32 A by default (review r1, B1).
+- **Stop decision `drop`**: unreachable while IF_START is read only as 0 or 1
+  (`interpret`); the stop is let go only on 0 read or a newer Start sent.
 - **Start**: "already started" (IF_START 1, no stop held): nothing sent.
 - **Identity**: the serial of input registers 16-27 (letters, digits, - _, 4
   to 40, upper case); the brand is shown, never checked (its exact text on a

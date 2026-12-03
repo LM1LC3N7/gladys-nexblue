@@ -38,8 +38,8 @@
   {
     "name": "the order never taken from the Date",
     "file": "src/app.js",
-    "from": "if (values.dateWords) this.noteOrder(detectOrder(values.dateWords));",
-    "to": ""
+    "from": "const found = detectOrder(values.dateWords);",
+    "to": "const found = undefined;"
   },
   {
     "name": "the rewriting at the whole timeout instead of a third",
@@ -106,5 +106,89 @@
     "file": "src/app.js",
     "from": "    await bounded(\n      this.persistStop().catch(() => false),",
     "to": "    await bounded(\n      Promise.resolve(false),"
+  },
+  {
+    "name": "the rewriting sent to another serial",
+    "file": "src/app.js",
+    "from": "if (values.serial !== hb.serial) {\n      hb.error = 'identity';",
+    "to": "if (false) {\n      hb.error = 'identity';"
+  },
+  {
+    "name": "the stop not retried on a refused connection",
+    "file": "src/app.js",
+    "from": "await this.useLine('protect', target, TIMINGS.connectTimeout, attempt, { retryUntil });",
+    "to": "await this.useLine('protect', target, TIMINGS.connectTimeout, attempt);"
+  },
+  {
+    "name": "an ambiguous Date taken as an order",
+    "file": "src/modbus/protocol.js",
+    "from": "return found.length === 1 ? found[0] : undefined;",
+    "to": "return found[0];"
+  },
+  {
+    "name": "a minute between rewrites when the timeout is unknown",
+    "file": "src/app.js",
+    "from": "          ? TIMINGS.heartbeatMin\n",
+    "to": "          ? 6 * TIMINGS.heartbeatMin\n"
+  },
+  {
+    "name": "the rewriting above the 136 read in its session",
+    "file": "src/app.js",
+    "from": "if (ceiling === undefined || hb.amps > ceiling) {",
+    "to": "if (ceiling === undefined) {"
+  },
+  {
+    "name": "a 136 under 6 A ignored",
+    "file": "src/app.js",
+    "from": "if (!Number.isFinite(read) || Math.floor(read) < CURRENT.min) return undefined;",
+    "to": "if (!Number.isFinite(read)) return CURRENT.max;"
+  },
+  {
+    "name": "a current written with 136 unknown",
+    "file": "src/app.js",
+    "from": "if (ceiling === undefined) {\n        throw this.refusal(ERRORS.unknownMaximum);",
+    "to": "if (false) {\n        throw this.refusal(ERRORS.unknownMaximum);"
+  },
+  {
+    "name": "the rewriting ended when 136 is not read once",
+    "file": "src/app.js",
+    "from": "if (values.maxCurrent === undefined) {\n      hb.error = 'maximum not read';",
+    "to": "if (false) {\n      hb.error = 'maximum not read';"
+  },
+  {
+    "name": "a command written in an order its session did not confirm",
+    "file": "src/app.js",
+    "from": "return order !== undefined && order === this.order ? order : undefined;",
+    "to": "return this.order;"
+  },
+  {
+    "name": "the order of /data taken for another serial",
+    "file": "src/app.js",
+    "from": "return kept && serial && this.memory.orderSerial === serial ? kept : undefined;",
+    "to": "return kept ?? undefined;"
+  },
+  {
+    "name": "the rewriting in an order not confirmed",
+    "file": "src/app.js",
+    "from": "const order = this.writeOrder(session);\n    if (!order) {\n      hb.error = 'order not confirmed';",
+    "to": "const order = this.order;\n    if (!order) {\n      hb.error = 'order not confirmed';"
+  },
+  {
+    "name": "the rewriting interval counted from the end of the read",
+    "file": "src/app.js",
+    "from": "} else if (delay === undefined && this.keepAlive !== undefined) {",
+    "to": "} else if (false) {"
+  },
+  {
+    "name": "a fallback timeout of a day taken",
+    "file": "src/model.js",
+    "from": "within(raw.fallbackTimeout, 30, 1800)",
+    "to": "within(raw.fallbackTimeout, 1, 86_400)"
+  },
+  {
+    "name": "the rewriting during a held stop",
+    "file": "src/app.js",
+    "from": "    if (this.stops.length > 0 || this.stopWorker || this.guardOf(target)) return;\n    const request = currentRequest(hb.amps, order);\n    try {\n      const echo = await session.request(request, {\n        timeoutMs: TIMINGS.requestTimeout,\n        beforeSend: () => {\n          if (\n            this.heartbeat !== hb ||\n            !this.config.allowCommands ||\n            this.stops.length > 0 ||\n            this.stopWorker ||\n            this.guardOf(target)\n",
+    "to": "    if (this.stops.length > 0 || this.stopWorker) return;\n    const request = currentRequest(hb.amps, order);\n    try {\n      const echo = await session.request(request, {\n        timeoutMs: TIMINGS.requestTimeout,\n        beforeSend: () => {\n          if (\n            this.heartbeat !== hb ||\n            !this.config.allowCommands ||\n            this.stops.length > 0 ||\n            this.stopWorker\n"
   }
 ]

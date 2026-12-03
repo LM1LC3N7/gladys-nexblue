@@ -62,3 +62,60 @@ test('real clock x20: a poll every interval, one connection, a stop at once', as
   assert.ok(clock.monotonic() - started < 3500, 'within the ack budget');
   assert.ok(clock.timersSet < 300, `${clock.timersSet} timers`);
 });
+
+test('real clock x20: the current kept alive is written again every third of the timeout, slow charger', async (t) => {
+  const immediate = { setTimeout: (fn) => (fn(), 0), clearTimeout() {} };
+  const dev = fakeNexBlue({ timers: immediate });
+  dev.setHolding(1004, 30, 'u32');
+  const clock = realClock({ speed: SPEED });
+  // Every Current Limit write (function 16), on the clock of the app.
+  const writes = [];
+  const device = await tcpServer({
+    onData: (chunk) =>
+      new Promise((resolve) => {
+        if (chunk[7] === 16) writes.push(clock.monotonic());
+        dev.handle({ destroyed: false, emit: (_event, data) => resolve(data) }, chunk);
+      }),
+    // 30 ms per answer: 0.6 s of the clock of the app, ~5 s for a whole session.
+    latencyMs: 30,
+  });
+  const gladys = createFakeGladys({ config: {} });
+  await gladys.connect();
+  const quiet = () => {};
+  const app = new NexBlueApp({
+    gladys,
+    logger: { debug: quiet, info: quiet, warn: quiet, error: quiet },
+    now: clock.now,
+    clock: clock.monotonic,
+    timers: clock.timers,
+    store: memoryStore(),
+  });
+  t.after(async () => {
+    app.shutdown();
+    clock.close();
+    await device.close();
+  });
+  await app.connected({
+    host: `127.0.0.1:${device.port}`,
+    poll_interval: 600,
+    allow_commands: true,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await app.setValue(
+    undefined,
+    { external_id: `ext:test-integration:nexblue:${SERIAL}:set-current` },
+    10,
+  );
+  const started = writes.length;
+  const deadline = Date.now() + 10_000;
+  while (writes.length < started + 6 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const kept = writes.slice(started);
+  assert.ok(kept.length >= 6, `${kept.length} writes`);
+  const gaps = kept.slice(1).map((at, i) => at - kept[i]);
+  // A third of 30 s, counted from the start of each read (a session takes ~4 s
+  // here: counted from its end, the gap would be ~14 s). 2 s of margin.
+  for (const gap of gaps) assert.ok(gap <= 12_000, `${Math.round(gap)} ms between two writes`);
+  assert.ok(device.peak <= 1, `${device.peak} connections at once`);
+});

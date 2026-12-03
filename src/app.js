@@ -90,7 +90,7 @@ import {
 import { SERVICE, buildDevice, deviceStates, idsOf, parseFeatureId } from './devices.js';
 import { IndexGuard, margin } from './guard.js';
 import { ERRORS, T, age, join, word } from './i18n.js';
-import { firmwareCheck, interpret } from './model.js';
+import { firmwareCheck, interpret, serialOf } from './model.js';
 import { ERROR_KINDS, ModbusError, errorReason, openSession, tcpConnect } from './modbus/client.js';
 import {
   currentRequest,
@@ -239,8 +239,18 @@ export class NexBlueApp {
     this.heartbeat = undefined;
     /** While it lives: the longest wait between two reads (ms). */
     this.keepAlive = undefined;
-    /** The order of the multi-register values (src/modbus/protocol.js detectOrder), once known. */
+    /**
+     * The order of the multi-register values of the last identity read: found
+     * from its Date (src/modbus/protocol.js detectOrder), else the one kept in
+     * /data for that same serial number (reading only), else unknown.
+     */
     this.order = undefined;
+    /** Whether the last identity read found the order from its Date. */
+    this.orderSure = false;
+    /** Sessions whose identity read found the order from the Date: session -> order (writes only then). */
+    this.orderSessions = new WeakMap();
+    /** Why the rewriting of the Current Limit ended last (shown until a new one or a restart). */
+    this.heartbeatEnded = undefined;
     /** The last stop write the charger refused with an exception (OCPP control?). */
     this.stopRefused = false;
   }
@@ -324,7 +334,6 @@ export class NexBlueApp {
           return;
         }
         this.memory = normalizeMemory(result?.data ?? null, this.now());
-        this.order = this.order ?? this.memory.order ?? undefined;
       })();
     }
     return this.memoryLoaded;
@@ -746,7 +755,9 @@ export class NexBlueApp {
   /**
    * One block read in `session`: its raw values decoded (src/modbus/protocol.js),
    * the multi-register ones in the order known. The identity block gives the
-   * order (its Date): found once, kept in /data.
+   * order: from its Date (kept in /data with the serial number, and the only
+   * order a write is made in, in that same session), else the one kept in
+   * /data for that same serial number (reading only), else none.
    */
   async readBlock(session, block, options) {
     const pdu = await session.request(readRequest(block), options);
@@ -756,23 +767,50 @@ export class NexBlueApp {
       session.fail(new ModbusError(ERROR_KINDS.PROTOCOL, 'answer of the wrong size'));
       throw new ModbusError(ERROR_KINDS.PROTOCOL, 'answer of the wrong size', { sent: true });
     }
-    const values = decodeBlock(block, words, this.order);
-    if (values.dateWords) this.noteOrder(detectOrder(values.dateWords));
+    let values = decodeBlock(block, words, this.order);
+    if (values.dateWords) {
+      const order = this.orderOf(session, values);
+      if (order !== this.order) {
+        this.order = order;
+        values = decodeBlock(block, words, order);
+      }
+    }
     return values;
   }
 
   /**
-   * An order read from the Date. The first one found is kept (in /data);
-   * another one later is logged and taken (the charger is the reference),
-   * unless /data cannot be read.
+   * The order of an identity block read in `session`: from its Date (noted
+   * for the session: writes need it), else the one kept in /data for that
+   * same serial number (a replaced charger never inherits it), else none.
    */
-  noteOrder(order) {
-    if (!order || order === this.order) return;
-    if (this.order) {
+  orderOf(session, values) {
+    const serial = serialOf(values.serial);
+    const found = detectOrder(values.dateWords);
+    this.orderSure = Boolean(found);
+    if (found) {
+      this.orderSessions.set(session, found);
+      this.noteOrder(found, serial);
+      return found;
+    }
+    const kept = this.memory.order;
+    return kept && serial && this.memory.orderSerial === serial ? kept : undefined;
+  }
+
+  /** The order of `session` when its own Date gave it, else undefined (nothing written). */
+  writeOrder(session) {
+    const order = this.orderSessions.get(session);
+    return order !== undefined && order === this.order ? order : undefined;
+  }
+
+  /** An order read from the Date, kept in /data with the serial number it was read on. */
+  noteOrder(order, serial) {
+    const owner = serial ?? null;
+    if (order === this.memory.order && owner === this.memory.orderSerial) return;
+    if (this.memory.order && this.memory.orderSerial === owner) {
       this.logger.warn(`NexBlue: the order of the 32-bit values changed to ${order}`);
     }
-    this.order = order;
     this.memory.order = order;
+    this.memory.orderSerial = owner;
     this.saveLater();
   }
 
@@ -808,6 +846,10 @@ export class NexBlueApp {
       // A failed read while a Current Limit is kept alive: tried again within 5 s
       // (the charger must hear from Gladys before its timeout), not the interval.
       wait = Math.max(0, wait ?? this.keepAlive);
+    } else if (delay === undefined && this.keepAlive !== undefined) {
+      // While a Current Limit is kept alive the interval counts from the START of
+      // the last read (never from its end): one write every third of the timeout.
+      wait = Math.max(0, Math.min(this.interval, this.due - this.mono()));
     } else {
       wait = Math.max(wait ?? this.interval, Math.min(this.interval, this.due - this.mono()), 0);
     }
@@ -1042,6 +1084,10 @@ export class NexBlueApp {
   endHeartbeat(reason) {
     if (this.heartbeat && reason) {
       this.logger.info(`NexBlue: the current limit is no longer written again (${reason})`);
+      this.heartbeatEnded = reason;
+      this.lastStatus = undefined;
+    } else if (!reason) {
+      this.heartbeatEnded = undefined;
     }
     this.heartbeat = undefined;
     this.updateHeartbeat({});
@@ -1050,6 +1096,7 @@ export class NexBlueApp {
   /** Starts (or replaces) the rewriting of the Current Limit `amps` set on `serial`. */
   startHeartbeat(serial, amps) {
     this.heartbeat = { serial, amps, error: undefined };
+    this.heartbeatEnded = undefined;
     this.updateHeartbeat({});
   }
 
@@ -1079,11 +1126,14 @@ export class NexBlueApp {
 
   /**
    * The Current Limit written again in a poll session, after its reads: only
-   * with the option on, to the serial it was set on, in the order known, with
-   * no stop waiting. Another limit read while the fallback is not active was
-   * set elsewhere (the NexBlue app, the cloud): the rewriting ends. A failure
-   * here never fails the read (the next poll, within the third of the timeout,
-   * tries again).
+   * with the option on, to the serial it was set on, in the order the Date of
+   * this same session gave, never above the Max Charging Current (136) read in
+   * this session, with no stop waiting nor held for this charger. A 136 not
+   * read this time: nothing written this time; read under 6 A or below the
+   * limit: the rewriting ends. Another limit read while the fallback is not
+   * active was set elsewhere (the NexBlue app, the cloud): the rewriting ends.
+   * A failure here never fails the read (the next poll, within the third of
+   * the timeout, tries again).
    */
   async beat(session, values, target) {
     const hb = this.heartbeat;
@@ -1092,8 +1142,22 @@ export class NexBlueApp {
       this.endHeartbeat('option off');
       return;
     }
-    if (values.serial !== hb.serial || !this.order) {
+    if (values.serial !== hb.serial) {
       hb.error = 'identity';
+      return;
+    }
+    const order = this.writeOrder(session);
+    if (!order) {
+      hb.error = 'order not confirmed';
+      return;
+    }
+    if (values.maxCurrent === undefined) {
+      hb.error = 'maximum not read';
+      return;
+    }
+    const ceiling = this.writeCeiling(values);
+    if (ceiling === undefined || hb.amps > ceiling) {
+      this.endHeartbeat('above the maximum of the charger');
       return;
     }
     if (
@@ -1104,8 +1168,8 @@ export class NexBlueApp {
       this.endHeartbeat('another limit was set elsewhere');
       return;
     }
-    if (this.stops.length > 0 || this.stopWorker) return;
-    const request = currentRequest(hb.amps, this.order);
+    if (this.stops.length > 0 || this.stopWorker || this.guardOf(target)) return;
+    const request = currentRequest(hb.amps, order);
     try {
       const echo = await session.request(request, {
         timeoutMs: TIMINGS.requestTimeout,
@@ -1114,7 +1178,8 @@ export class NexBlueApp {
             this.heartbeat !== hb ||
             !this.config.allowCommands ||
             this.stops.length > 0 ||
-            this.stopWorker
+            this.stopWorker ||
+            this.guardOf(target)
           ) {
             throw new Error('heartbeat ended');
           }
@@ -1225,6 +1290,11 @@ export class NexBlueApp {
     }
     if (!this.order) {
       text = join(text, T.noOrder);
+    } else if (!this.orderSure) {
+      text = join(text, T.orderUnsure);
+    }
+    if (this.heartbeatEnded && u.values[R.FALLBACK] !== 1) {
+      text = join(text, T.heartbeatEnded);
     }
     if (this.heartbeat) {
       text = join(
@@ -1421,6 +1491,18 @@ export class NexBlueApp {
     const read = values?.maxCurrent;
     const charger = Number.isFinite(read) && read >= CURRENT.min ? Math.floor(read) : CURRENT.max;
     return Math.min(this.config.maxCurrent, CURRENT.max, charger);
+  }
+
+  /**
+   * The highest current Gladys may WRITE, from `values` read in the same
+   * session: the configured ceiling, 32 A and the Max Charging Current (136)
+   * rounded down; undefined (nothing written) when 136 is unknown or under
+   * 6 A (never 32 A by default).
+   */
+  writeCeiling(values) {
+    const read = values?.maxCurrent;
+    if (!Number.isFinite(read) || Math.floor(read) < CURRENT.min) return undefined;
+    return Math.min(this.config.maxCurrent, CURRENT.max, Math.floor(read));
   }
 
   async publishAll() {
@@ -1870,13 +1952,21 @@ export class NexBlueApp {
       if (!this.order) {
         throw this.refusal(ERRORS.noOrder);
       }
-      const ceiling = this.ceilingFor(fresh);
+      // Written only in the order the Date of this same session gave.
+      const order = this.writeOrder(session);
+      if (!order) {
+        throw this.refusal(ERRORS.orderUnsure);
+      }
+      const ceiling = this.writeCeiling(fresh);
+      if (ceiling === undefined) {
+        throw this.refusal(ERRORS.unknownMaximum);
+      }
       if (plan.asked < CURRENT.min || plan.asked > ceiling) {
         throw this.refusal(ERRORS.outOfBounds(CURRENT.min, ceiling));
       }
       // Always written, even when equal: the write itself keeps Modbus control alive.
       value = plan.asked;
-      request = currentRequest(value, this.order);
+      request = currentRequest(value, order);
     }
     const sendBy = this.mono() + TIMINGS.commandMinSend + TIMINGS.commandMinRead;
     this.logger.info(`NexBlue: ${plan.role} (${value})`);
@@ -2060,6 +2150,12 @@ export class NexBlueApp {
    * taken as that value. Until the stop was written in this run (after
    * `from` was read in the same session), never 'confirm' nor 'drop': a value
    * of before unknown or stale is never "changed elsewhere".
+   *
+   * 'drop' cannot happen today: `interpret` (src/model.js) gives IF_START only
+   * as 0 or 1, 0 is 'done' and 1 is the value of before (or becomes it), any
+   * other value read is unknown ('resend'). So a stop is let go only on 0
+   * read or a newer Start sent (as the docs say); the branch stays for a map
+   * where IF_START would take a third value set elsewhere.
    */
   decideStop(stop, limit, readStartedAt) {
     if (stoppedRead(limit)) {

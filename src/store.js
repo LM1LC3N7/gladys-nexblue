@@ -7,9 +7,11 @@
 //   - `target`: the charger of the last read (address, Modbus port, unit id):
 //     where a stop goes while the configuration is not read yet;
 //   - `identity`: the serial number read at that address and its model;
-//   - `order`: the order of the multi-register values found on the charger
-//     (from its Date register), kept so a charger whose clock is not set yet
-//     after a restart is still read;
+//   - `order`, `orderSerial`: the order of the multi-register values found
+//     on the charger (from its Date register) and the serial number it was
+//     found on, kept so that same charger whose clock is not set yet after a
+//     restart is still read (another serial never uses it; nothing is ever
+//     written in it: a write needs the Date of its own session);
 //   - `stops`: the stops not seen applied yet, one per charger (at most 8):
 //     its target, whether it was written, since when. A restart writes them
 //     again at once, before the configuration is even read. They never end by
@@ -229,6 +231,7 @@ export function normalizeMemory(raw, now) {
     stops: normalizeStops(data, now),
     stop: normalizeStops(data, now)[0] ?? null,
     order: ORDERS.includes(data.order) ? data.order : null,
+    orderSerial: ORDERS.includes(data.order) ? (serialOf(data.orderSerial) ?? null) : null,
     counters: normalizeCounters(data.counters),
   };
 }

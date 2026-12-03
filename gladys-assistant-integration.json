@@ -83,8 +83,8 @@
         "fr": "Autoriser le démarrage et le courant"
       },
       "description": {
-        "en": "Off by default. On: Gladys may start the charge and set the charging current (6 A up to the ceiling below), and then writes that current again regularly. Off: these commands are refused and nothing is written again. Stopping the charge never depends on this option.",
-        "fr": "Désactivé par défaut. Activé : Gladys peut démarrer la charge et régler le courant de charge (de 6 A jusqu’au plafond ci-dessous), puis réécrit ce courant régulièrement. Désactivé : ces commandes sont refusées et rien n’est réécrit. Arrêter la charge ne dépend jamais de cette option."
+        "en": "Off by default. On: Gladys may start the charge and set the charging current (6 A up to the ceiling below), and then writes that current again regularly. Off: these commands are refused and nothing is written again (the charger then applies its own fallback limit at the end of its fallback timeout). Stopping the charge never depends on this option.",
+        "fr": "Désactivé par défaut. Activé : Gladys peut démarrer la charge et régler le courant de charge (de 6 A jusqu’au plafond ci-dessous), puis réécrit ce courant régulièrement. Désactivé : ces commandes sont refusées et rien n’est réécrit (la borne applique alors sa propre limite de repli à la fin de son délai de repli). Arrêter la charge ne dépend jamais de cette option."
       },
       "required": false,
       "default": false

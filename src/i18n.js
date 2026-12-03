@@ -109,6 +109,14 @@ export const T = {
     'The order of the 32-bit values is not known yet (the date of the charger is not set): power, currents and energy are not read, the current cannot be set; the stop works.',
     'L’ordre des valeurs 32 bits n’est pas encore connu (la date de la borne n’est pas réglée) : puissance, courants et énergie ne sont pas lus, le courant ne peut pas être réglé ; l’arrêt fonctionne.',
   ),
+  orderUnsure: both(
+    'The date of the charger is not set: the order of the 32-bit values is the one found before on this charger (values shown), but the current cannot be set until the date reads again; the stop works.',
+    'La date de la borne n’est pas réglée : l’ordre des valeurs 32 bits est celui trouvé avant sur cette borne (valeurs affichées), mais le courant ne peut pas être réglé tant que la date ne se relit pas ; l’arrêt fonctionne.',
+  ),
+  heartbeatEnded: both(
+    'Gladys no longer writes the current limit again: the charger applies its fallback limit at the end of its fallback timeout.',
+    'Gladys ne réécrit plus la limite de courant : la borne applique sa limite de repli à la fin de son délai de repli.',
+  ),
   oldFirmware: (firmware, minimum) =>
     both(
       `Firmware ${firmware} is older than ${minimum}, the first one NexBlue gives for this Modbus map: update the charger in the NexBlue app.`,
@@ -226,6 +234,14 @@ export const ERRORS = {
   noOrder: both(
     'The order of the 32-bit values of the charger is not known yet (its date is not set): nothing sent.',
     'L’ordre des valeurs 32 bits de la borne n’est pas encore connu (sa date n’est pas réglée) : rien envoyé.',
+  ),
+  orderUnsure: both(
+    'The order of the 32-bit values was not confirmed by the date of the charger in this read (its date is not set): nothing sent.',
+    'L’ordre des valeurs 32 bits n’a pas été confirmé par la date de la borne dans cette lecture (sa date n’est pas réglée) : rien envoyé.',
+  ),
+  unknownMaximum: both(
+    'The maximum current of the charger (Max Charging Current) is unknown or under 6 A: nothing sent.',
+    'Le courant maximal de la borne (Max Charging Current) est inconnu ou sous 6 A : rien envoyé.',
   ),
   readBackDiffers: both(
     'the value read back is not the one asked',

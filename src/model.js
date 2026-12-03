@@ -122,7 +122,8 @@ export function interpret(raw) {
   put('currentLimit', limit);
   put(R.CURRENT_LIMIT, limit);
   put('fallbackLimit', amps(raw.fallbackLimit));
-  put('fallbackTimeout', within(raw.fallbackTimeout, 1, 86_400));
+  // The page: 30 s to 30 minutes; any other value is unknown (10 s between writes).
+  put('fallbackTimeout', within(raw.fallbackTimeout, 30, 1800));
   if (raw.ifStart === IF_START.STOP || raw.ifStart === IF_START.START) {
     put('ifStart', raw.ifStart);
     put(R.STOPPED, raw.ifStart === IF_START.STOP ? 1 : 0);

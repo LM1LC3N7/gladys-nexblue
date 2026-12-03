@@ -60,10 +60,15 @@ le dernier résultat).
 
 La page de NexBlue se contredit sur l’ordre des valeurs de 32 et 64 bits.
 Gladys le trouve sur la borne elle-même, d’après son registre de date (un seul
-ordre donne une vraie date), et le garde. Tant qu’il n’est pas connu (date de
-la borne non réglée, jamais vue avant), puissance, courants, tensions et
-énergie ne sont pas lus, le courant de charge ne peut pas être réglé, et le
-statut le dit ; l’état et l’arrêt fonctionnent.
+ordre donne une vraie date), et le garde avec le numéro de série de cette
+borne. Quand la date de la borne n’est pas réglée, l’ordre gardé pour ce même
+numéro de série sert à afficher les valeurs, mais le courant de charge n’est
+jamais écrit : un courant n’est écrit que dans l’ordre donné par la date dans
+la même connexion Modbus. Une autre borne à l’adresse (autre numéro de série)
+ne le reprend jamais. Tant qu’aucun ordre n’est connu (date non réglée, borne
+jamais vue avant), puissance, courants, tensions et énergie ne sont pas lus,
+le courant de charge ne peut pas être réglé, et le statut le dit ; l’état et
+l’arrêt fonctionnent.
 
 ## Ce que vous obtenez
 
@@ -124,7 +129,8 @@ L’arrêt ne répond une erreur que dans ces cas :
 Un arrêt pas encore vu appliqué est **gardé** dans `/data`, un par borne
 (aussi après un redémarrage : il est réécrit au démarrage, avant toute autre
 chose, même si `/data` est lent à lire) et vérifié toutes les 15 s : réécrit
-tant que la borne montre IF_START 1, une valeur inconnue ou rien. Il n’est
+tant que la borne montre IF_START 1, une valeur inconnue ou rien (IF_START ne
+vaut que 0 ou 1 : toute autre valeur lue compte comme inconnue). Il n’est
 abandonné que lorsque la borne à laquelle il a été envoyé montre IF_START 0, ou
 lorsqu’un **Démarrer** plus récent cliqué dans Gladys est parti vers cette même
 borne. Il n’est jamais abandonné avec le temps, ni parce qu’il n’a pas pu
@@ -143,7 +149,9 @@ Gladys peut :
   déjà 1 et qu’aucun arrêt n’est gardé) ;
 - régler le **courant de charge** : de 6 A jusqu’au plafond configuré, jamais
   au-dessus de 32 A ni du courant de charge maximal que donne la borne
-  (registre 136). Gladys n’écrit jamais de courant sous 6 A : utilisez
+  (registre 136), lu dans la même connexion que l’écriture. Si 136 est
+  illisible ou vaut moins de 6 A (0 compris), rien n’est écrit (jamais 32 A
+  par défaut). Gladys n’écrit jamais de courant sous 6 A : utilisez
   **Arrêter la charge**.
 
 Avant chaque commande, Gladys lit, dans la même connexion Modbus, le numéro de
@@ -162,15 +170,21 @@ reçoit : quand aucune limite de courant n’est écrite pendant son **délai de
 repli** (registre 1004, de 30 s à 30 minutes, 5 minutes par défaut), elle
 applique sa **limite de repli** (registre 1002, réglée dans l’app NexBlue)
 jusqu’à la prochaine écriture. Dès que vous réglez un courant depuis Gladys,
-Gladys le réécrit donc à chaque lecture, et lit la borne au moins tous les
-tiers de ce délai (toutes les 10 s au plus souvent) ; une lecture en échec est
-réessayée dans les 5 s. Le statut l’indique.
+Gladys le réécrit donc à chaque lecture, et lit la borne tous les tiers de ce
+délai, comptés depuis le début de chaque lecture (toutes les 10 s au plus
+souvent ; 10 s tant que le délai est inconnu ou hors de 30 s - 30 min) ; une
+lecture en échec est réessayée dans les 5 s. Chaque réécriture est vérifiée
+contre le courant maximal (136) et la date lus dans la même connexion : 136
+non lu cette fois-là, ou une date qui ne confirme pas l’ordre, et cette
+écriture est sautée. Tant qu’un arrêt est gardé pour la borne, le courant
+n’est pas réécrit. Le statut l’indique.
 
 Gladys cesse de le réécrire, et la borne applique alors sa limite de repli à
 la fin de son délai, quand :
 
 - « Autoriser le démarrage et le courant » est désactivé, ou le plafond est
   abaissé sous ce courant ;
+- le courant maximal lu (136) est sous ce courant, ou sous 6 A ;
 - l’adresse ou l’identifiant d’unité change ;
 - la borne montre une autre limite réglée ailleurs (l’app NexBlue) alors que
   son repli n’est pas actif ;
@@ -189,5 +203,6 @@ de phases n’est pas gérée.
 
 `/data/nexblue-state.json` (lisible par l’intégration seule) : l’heure de la
 dernière lecture, la borne de la dernière lecture, son numéro de série et son
-modèle, l’ordre de ses valeurs 32 bits, les arrêts pas encore vus appliqués et
+modèle, l’ordre de ses valeurs 32 bits (avec le numéro de série où il a été
+trouvé), les arrêts pas encore vus appliqués et
 la garde du compteur d’énergie. Aucun mot de passe, aucune donnée personnelle.

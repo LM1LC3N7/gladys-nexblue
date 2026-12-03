@@ -133,3 +133,17 @@ test('the writes: IF_START 0 or 1, the Current Limit 0 or 6 A to 32 A, nothing e
   assert.equal(isWriteEcho(stop, startRequest(1)), false);
   assert.equal(isWriteEcho(stop, undefined), false);
 });
+
+test('a Date that two orders read as a date gives no order (never a guess)', () => {
+  // 2079-05-29 written ABCD: another order also reads a date of 2020-2099.
+  const words = [317, 15617];
+  const dates = ORDERS.filter((order) => {
+    const v = bytesOf(words, order).readUInt32BE(0);
+    const y = Math.floor(v / 10_000);
+    const m = Math.floor(v / 100) % 100;
+    const d = v % 100;
+    return y >= 2020 && y <= 2099 && m >= 1 && m <= 12 && d >= 1 && d <= 31;
+  });
+  assert.ok(dates.length >= 2, dates.join());
+  assert.equal(detectOrder(words), undefined);
+});

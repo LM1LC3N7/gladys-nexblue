@@ -59,10 +59,14 @@ the refresh interval after the last read (it then shows the last result).
 
 NexBlue's page contradicts itself on the order of the 32-bit and 64-bit
 values. Gladys finds it on the charger itself, from its date register (only
-one order gives a real date), and keeps it. While it is not known (the date of
-the charger not set, never seen before), power, currents, voltages and energy
-are not read, the charging current cannot be set, and the status says so; the
-state and the stop work.
+one order gives a real date), and keeps it with the serial number of that
+charger. When the date of the charger is not set, the order kept for that same
+serial number is used to show the values, but the charging current is never
+written: a current is written only in the order the date gave in the same
+Modbus connection. Another charger at the address (another serial) never
+takes it. While no order is known (the date not set, the charger never seen
+before), power, currents, voltages and energy are not read, the charging
+current cannot be set, and the status says so; the state and the stop work.
 
 ## What you get
 
@@ -121,7 +125,8 @@ The stop answers an error only in these cases:
 A stop not seen applied is **kept** in `/data`, one per charger (also across a
 restart: it is written again at the start, before anything else, even when
 `/data` is slow to read) and checked every 15 s: written again while the
-charger shows IF_START 1, an unknown value or nothing. It is let go only when
+charger shows IF_START 1, an unknown value or nothing (IF_START holds only 0
+or 1: any other value read counts as unknown). It is let go only when
 the charger it was sent to shows IF_START 0, or when a newer **Start** clicked
 in Gladys left for that same charger. It is never let go by time, nor because
 it could not leave (charger down, `/data` stuck).
@@ -137,7 +142,9 @@ Off by default. With **Allow start and current** on, Gladys may:
 - **Start charging**: writes IF_START to 1 (nothing is sent when it already
   reads 1 and no stop is held);
 - set the **charging current**: 6 A up to the configured ceiling, never above
-  32 A nor above the Max Charging Current the charger gives (register 136).
+  32 A nor above the Max Charging Current the charger gives (register 136),
+  read in the same connection as the write. When 136 cannot be read, or reads
+  under 6 A (0 included), nothing is written (never 32 A by default).
   Gladys never writes the current below 6 A: use **Stop charging**.
 
 Before each command Gladys reads, in the same Modbus connection, the serial
@@ -156,15 +163,20 @@ receiving it: when no current limit is written within its **fallback
 timeout** (register 1004, 30 s to 30 minutes, 5 minutes by default), it
 applies its **fallback limit** (register 1002, set in the NexBlue app) until
 the next write. So once you set a current from Gladys, Gladys writes it again
-with every read, and reads the charger at least every third of that timeout
-(every 10 s at the most often); a failed read is tried again within 5 s. The
-status shows it.
+with every read, and reads the charger every third of that timeout, counted
+from the start of each read (every 10 s at the most often; 10 s while the
+timeout is unknown or outside 30 s - 30 min); a failed read is tried again
+within 5 s. Each rewrite is checked against the Max Charging Current (136) and
+the date read in the same connection: 136 not read that time, or the date not
+confirming the order, skips that write. While a stop is held for the charger,
+the current is not written again. The status shows it.
 
 Gladys stops writing it again, and the charger then applies its fallback
 limit at the end of its timeout, when:
 
 - "Allow start and current" is turned off, or the ceiling is lowered below
   that current;
+- the Max Charging Current read (136) is below that current, or under 6 A;
 - the address or the unit id changes;
 - the charger shows another limit set elsewhere (the NexBlue app) while its
   fallback is not active;
@@ -183,5 +195,5 @@ switching is not handled.
 
 `/data/nexblue-state.json` (readable by the integration only): the time of the
 last read, the charger of the last read, its serial number and model, the
-order of its 32-bit values, the stops not seen applied and the guard of the
+order of its 32-bit values (with the serial number it was found on), the stops not seen applied and the guard of the
 energy meter. No password, no personal data.

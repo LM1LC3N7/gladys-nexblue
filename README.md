@@ -42,8 +42,11 @@ Gladys ⇄ SDK ⇄ src/handlers.js ⇄ src/app.js (NexBlueApp)
   in the same session, write checked again at the protocol layer, echo and read back.
 - **Current Limit kept alive**: the charger applies its Fallback Limit when no Current Limit is
   written within its Fallback Timeout (30 s – 30 min); once set from Gladys, it is written again
-  with every poll, at least every third of the timeout (10 s at least), until the option is off,
-  the limit is changed elsewhere or the integration restarts (not kept in `/data`).
+  with every poll, every third of the timeout counted from the start of each read (10 s at
+  least), never above the Max Charging Current (136) read in the same session and only in the
+  order its Date gave in that session, until the option is off, 136 drops below it, the limit is
+  changed elsewhere or the integration restarts (not kept in `/data`). A 136 unreadable or under
+  6 A: no current written.
 
 ## Development
 
