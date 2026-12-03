@@ -1,0 +1,110 @@
+[
+  {
+    "name": "the stop behind the option",
+    "file": "src/app.js",
+    "from": "if (parsed.role === R.STOP) {",
+    "to": "if (parsed.role === R.STOP && this.config.allowCommands) {"
+  },
+  {
+    "name": "the option not checked again before the write",
+    "file": "src/app.js",
+    "from": "  checkCommand(job) {\n    if (!this.config.allowCommands) {",
+    "to": "  checkCommand(job) {\n    if (false) {"
+  },
+  {
+    "name": "the rewriting kept when the option is turned off",
+    "file": "src/app.js",
+    "from": "(!this.config.allowCommands || this.heartbeat.amps > this.ceilingFor())",
+    "to": "(this.heartbeat.amps > this.ceilingFor())"
+  },
+  {
+    "name": "the ceiling of the fresh read ignored",
+    "file": "src/app.js",
+    "from": "plan.asked < CURRENT.min || plan.asked > ceiling",
+    "to": "plan.asked < CURRENT.min || plan.asked > 99"
+  },
+  {
+    "name": "the protocol bound of the current",
+    "file": "src/modbus/protocol.js",
+    "from": "value >= CURRENT.min && value <= CURRENT.max",
+    "to": "value >= CURRENT.min && value <= 99"
+  },
+  {
+    "name": "a stop confirmed without its read back",
+    "file": "src/app.js",
+    "from": "const confirmed = back !== undefined && stoppedRead(back.ifStart);",
+    "to": "const confirmed = back !== undefined;"
+  },
+  {
+    "name": "the order never taken from the Date",
+    "file": "src/app.js",
+    "from": "if (values.dateWords) this.noteOrder(detectOrder(values.dateWords));",
+    "to": ""
+  },
+  {
+    "name": "the rewriting at the whole timeout instead of a third",
+    "file": "src/app.js",
+    "from": "Math.floor((timeout * SECOND) / 3)",
+    "to": "Math.floor(timeout * SECOND)"
+  },
+  {
+    "name": "no rewriting in the poll",
+    "file": "src/app.js",
+    "from": "await this.beat(session, read.values, target);",
+    "to": ""
+  },
+  {
+    "name": "a limit set elsewhere written over",
+    "file": "src/app.js",
+    "from": "Math.abs(values.currentLimit - hb.amps) > CURRENT_TOLERANCE",
+    "to": "false"
+  },
+  {
+    "name": "commands clicked before a stop not dropped",
+    "file": "src/app.js",
+    "from": "    this.protectSeq += 1;\n",
+    "to": ""
+  },
+  {
+    "name": "a command to another charger",
+    "file": "src/app.js",
+    "from": "if (fresh.serial !== plan.serial) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "a start 'already done' while a stop is held",
+    "file": "src/app.js",
+    "from": "if (fresh.ifStart === IF_START.START && !stopHeld) {",
+    "to": "if (fresh.ifStart === IF_START.START) {"
+  },
+  {
+    "name": "a current confirmed without its read back",
+    "file": "src/app.js",
+    "from": "Math.abs(back.currentLimit - value) <= CURRENT_TOLERANCE",
+    "to": "true"
+  },
+  {
+    "name": "a lifetime energy of 0 published",
+    "file": "src/model.js",
+    "from": "within(raw.energyTotal, 1,",
+    "to": "within(raw.energyTotal, 0,"
+  },
+  {
+    "name": "a phase at 0 V published",
+    "file": "src/model.js",
+    "from": "round(within(voltage, 50, 500), 1)",
+    "to": "round(within(voltage, 0, 500), 1)"
+  },
+  {
+    "name": "a command accepted while a stop runs",
+    "file": "src/app.js",
+    "from": "if (this.stops.length > 0 || this.stopWorker) {\n      // A start or a current",
+    "to": "if (false) {\n      // A start or a current"
+  },
+  {
+    "name": "the stop not kept in /data before its first byte",
+    "file": "src/app.js",
+    "from": "    await bounded(\n      this.persistStop().catch(() => false),",
+    "to": "    await bounded(\n      Promise.resolve(false),"
+  }
+]
