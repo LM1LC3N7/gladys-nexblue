@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
 ### Added
 
 - NexBlue chargers (Edge 2, Edge Max, Point 2, Delta, Delta Max) over local Modbus TCP (registers
@@ -23,3 +25,6 @@ the notes of the version's GitHub Release.
 - "Start charging" and the charging current, off by default, 6 A to 32 A, bounded by the
   configuration and the maximum of the charger; the current set is written again before the
   fallback timeout of the charger.
+
+[Unreleased]: https://github.com/LM1LC3N7/gladys-nexblue/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-nexblue/releases/tag/v0.1.1
