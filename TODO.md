@@ -108,3 +108,7 @@ to date at the end of every milestone.
   cycle (the page: holding registers back to their defaults).
 - Whether the charger accepts several Modbus clients, and a new connection
   right after Gladys closed one.
+
+## Next patch
+
+- Review r3 minor (`_lots/lot27/reviews/nexblue-r3.md`): the reason of a suspended rewrite shows in raw English in the French status; translate it.
