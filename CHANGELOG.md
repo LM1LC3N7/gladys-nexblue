@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-08
+
 ### Changed
 
 - Cover: the official logo of NexBlue (with its trademark notice)
@@ -30,5 +32,6 @@ the notes of the version's GitHub Release.
   configuration and the maximum of the charger; the current set is written again before the
   fallback timeout of the charger.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-nexblue/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/LM1LC3N7/gladys-nexblue/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/LM1LC3N7/gladys-nexblue/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/LM1LC3N7/gladys-nexblue/releases/tag/v0.1.1

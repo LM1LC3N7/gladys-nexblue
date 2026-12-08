@@ -1,6 +1,6 @@
 {
   "name": "gladys-nexblue",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Gladys Assistant external integration for NexBlue EV chargers over local Modbus TCP (state, power, current and voltage per phase, guarded energy index, session energy; stop, and optional start and charging current). Unofficial, not affiliated with NexBlue.",
   "type": "module",
