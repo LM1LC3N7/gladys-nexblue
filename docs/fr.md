@@ -206,3 +206,5 @@ dernière lecture, la borne de la dernière lecture, son numéro de série et so
 modèle, l’ordre de ses valeurs 32 bits (avec le numéro de série où il a été
 trouvé), les arrêts pas encore vus appliqués et
 la garde du compteur d’énergie. Aucun mot de passe, aucune donnée personnelle.
+
+NexBlue et son logo sont des marques de NexBlue Ltd. Cette intégration est non officielle, sans lien avec NexBlue Ltd ni approuvée par NexBlue Ltd.

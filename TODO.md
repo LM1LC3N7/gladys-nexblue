@@ -25,6 +25,7 @@ to date at the end of every milestone.
 
 ## Decisions
 
+- Logo/trademark (2026-12-08): official logo (white wordmark, dark card, northeast corner) from the header of https://nexblue.com/ (Group.svg); owner NexBlue Ltd. read in https://nexblue.com/pages/terms-and-conditions (no logo rule).
 - **Version 0.1.0** set by hand (package.json, lock, manifest, `docker_image`);
   the Release workflow bumps it afterwards. SDK `^0.16.1` (latest on npm,
   2026-12-03).

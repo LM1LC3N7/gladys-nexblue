@@ -27,3 +27,5 @@ the energy index and the Modbus TCP session are taken as is; the rest is
 adapted to the NexBlue map (input and holding registers, FLOAT32 values in the
 order found on the charger, IF_START for the stop and the start, the Current
 Limit written again before the Fallback Timeout).
+
+NexBlue and its logo are trademarks of NexBlue Ltd. This integration is unofficial and is not affiliated with, endorsed or sponsored by NexBlue Ltd.

@@ -197,3 +197,5 @@ switching is not handled.
 last read, the charger of the last read, its serial number and model, the
 order of its 32-bit values (with the serial number it was found on), the stops not seen applied and the guard of the
 energy meter. No password, no personal data.
+
+NexBlue and its logo are trademarks of NexBlue Ltd. This integration is unofficial and is not affiliated with, endorsed or sponsored by NexBlue Ltd.

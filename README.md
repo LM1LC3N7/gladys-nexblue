@@ -63,3 +63,5 @@ Registers: the manufacturer's page "NexBlue Modbus Documentation" (see
 ## License
 
 Apache-2.0, see [LICENSE](LICENSE).
+
+NexBlue and its logo are trademarks of NexBlue Ltd. This integration is unofficial and is not affiliated with, endorsed or sponsored by NexBlue Ltd.
